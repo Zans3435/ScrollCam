@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Scroll Cam</string>
+    <string name="accessibility_service_description">Melakukan gestur scroll dan double-tap di layar sesuai perintah gerakan tangan Anda melalui kamera depan. Tidak membaca isi layar maupun mengambil tangkapan layar.</string>
+</resources>
