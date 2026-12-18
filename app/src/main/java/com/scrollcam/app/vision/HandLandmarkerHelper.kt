@@ -34,8 +34,8 @@ class HandLandmarkerHelper(
 
             val options = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
-                .setMinHandDetectionConfidence(0.50f)
-                .setMinHandPresenceConfidence(0.50f)
+                .setMinHandDetectionConfidence(0.45f)
+                .setMinHandPresenceConfidence(0.45f)
                 .setMinTrackingConfidence(0.35f)
                 .setNumHands(1)
                 .setRunningMode(RunningMode.LIVE_STREAM)

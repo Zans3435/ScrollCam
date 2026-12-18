@@ -27,6 +27,9 @@ class ScrollAccessibilityService : AccessibilityService() {
         var instance: ScrollAccessibilityService? = null
             private set
 
+        private const val DOUBLE_TAP_DURATION_MS = 60L
+        private const val DOUBLE_TAP_GAP_MS = 90L
+
         fun triggerDoubleTapLike(context: Context): Boolean {
             val service = instance ?: return false
             service.performCenterDoubleTap(context.applicationContext)
@@ -61,7 +64,7 @@ class ScrollAccessibilityService : AccessibilityService() {
     }
 
     // =========================================================================
-    // AKSI 1: DOUBLE-TAP TENGAH LAYAR (SEKUENSIAL VIA GestureResultCallback)
+    // AKSI 1: DOUBLE-TAP TENGAH LAYAR (1 PAKET 2 STROKE: 60ms + 90ms + 60ms)
     // =========================================================================
     fun performCenterDoubleTap(appContext: Context) {
         mainHandler.post {
@@ -73,50 +76,42 @@ class ScrollAccessibilityService : AccessibilityService() {
             val centerY = ((screenH / 2f) + Random.nextInt(-6, 7))
                 .coerceIn(1f, screenH - 1f)
 
-            dispatchTap(
-                x = centerX,
-                y = centerY,
-                callback = object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        mainHandler.postDelayed({
-                            if (instance == null) return@postDelayed
-                            val secondX = (centerX + 2f).coerceIn(1f, screenW - 1f)
-                            val secondY = (centerY - 2f).coerceIn(1f, screenH - 1f)
+            val secondX = (centerX + 2f).coerceIn(1f, screenW - 1f)
+            val secondY = (centerY - 2f).coerceIn(1f, screenH - 1f)
 
-                            dispatchTap(
-                                x = secondX,
-                                y = secondY,
-                                callback = object : GestureResultCallback() {
-                                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                                        vibratePulse(appContext, 35L)
-                                        val msg = "Double-Tap Like terkirim!"
-                                        ScrollCamState.updateStatus(msg)
-                                        NotificationHelper.updateNotification(appContext, msg)
-                                    }
-                                }
-                            )
-                        }, 45L)
+            val firstTap = GestureDescription.StrokeDescription(
+                Path().apply { moveTo(centerX, centerY) },
+                0L,
+                DOUBLE_TAP_DURATION_MS
+            )
+            val secondTap = GestureDescription.StrokeDescription(
+                Path().apply { moveTo(secondX, secondY) },
+                DOUBLE_TAP_DURATION_MS + DOUBLE_TAP_GAP_MS,
+                DOUBLE_TAP_DURATION_MS
+            )
+
+            val gesture = GestureDescription.Builder()
+                .addStroke(firstTap)
+                .addStroke(secondTap)
+                .build()
+
+            dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        vibratePulse(appContext, 35L)
+                        val msg = "Double-Tap Like terkirim!"
+                        ScrollCamState.updateStatus(msg)
+                        NotificationHelper.updateNotification(appContext, msg)
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        Log.w("ScrollCam", "Tap pertama double-tap dibatalkan oleh sistem.")
+                        Log.w("ScrollCam", "Double-tap dibatalkan oleh sistem.")
                     }
-                }
+                },
+                mainHandler
             )
         }
-    }
-
-    private fun dispatchTap(
-        x: Float,
-        y: Float,
-        callback: GestureResultCallback?
-    ): Boolean {
-        val tapPath = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(tapPath, 0L, 28L)
-        val gesture = GestureDescription.Builder()
-            .addStroke(stroke)
-            .build()
-        return dispatchGesture(gesture, callback, mainHandler)
     }
 
     // =========================================================================
@@ -194,7 +189,7 @@ class ScrollAccessibilityService : AccessibilityService() {
                 }
             }
         } catch (_: Exception) {
-            // Abaikan jika perangkat tidak memiliki fitur vibrate
+            // Abaikan jika perangkat tidak memiliki motor getar
         }
     }
 }

@@ -20,7 +20,7 @@ class GestureDetector(
     // --- 1. Thumbs Up (👍 -> Double-Tap Like) ---
     private var thumbsUpFrames = 0
     private var lastLikeTriggerTime = Long.MIN_VALUE / 2
-    private val thumbsUpRequiredFrames = 3
+    private val thumbsUpRequiredFrames = 2
     private val likeCooldownMs = 1400L
 
     // --- 2. Static Pose Scroll (☝️ = Next, ✌️ = Prev) ---
@@ -36,28 +36,34 @@ class GestureDetector(
         val now = clockMs()
 
         val wrist = landmarks[0]
+        val thumbMcp = landmarks[2]
+        val thumbIp = landmarks[3]
+        val thumbTip = landmarks[4]
+        val indexMcp = landmarks[5]
         val middleMcp = landmarks[9]
-        val pinkyMcp = landmarks[17]
 
-        // Skala telapak tangan agar threshold bekerja konsisten di jarak dekat maupun jauh
+        // Skala telapak tangan agar jarak tetap konsisten di dekat maupun jauh
         val palmSize = distance(wrist, middleMcp).coerceAtLeast(0.02f)
 
         val indexExtended = isFingerExtended(wrist, landmarks[8], landmarks[6], 1.15f)
         val middleExtended = isFingerExtended(wrist, landmarks[12], landmarks[10], 1.14f)
         val ringExtended = isFingerExtended(wrist, landmarks[16], landmarks[14], 1.13f)
         val pinkyExtended = isFingerExtended(wrist, landmarks[20], landmarks[18], 1.13f)
-        val thumbExtended = isThumbExtended(pinkyMcp, landmarks[4], landmarks[3], 1.12f)
 
         val fourFingersClosed = !indexExtended && !middleExtended && !ringExtended && !pinkyExtended
 
         // =========================================================================
         // 1. POSE JEMPOL KE ATAS (👍) -> DOUBLE-TAP LIKE
+        //    Simpel: 4 jari tertutup + ibu jari memanjang tegak di atas pangkal telunjuk
         // =========================================================================
-        val thumbRiseThreshold = palmSize * 0.08f
+        val thumbStraight = distance(thumbMcp, thumbTip) > distance(thumbMcp, thumbIp) * 1.35f
+        val thumbClearOfIndex = distance(indexMcp, thumbTip) > palmSize * 0.30f
+        val thumbPointingUp = thumbTip.y() < thumbIp.y() && thumbTip.y() < indexMcp.y()
+
         val isThumbsUpPose = fourFingersClosed &&
-            thumbExtended &&
-            landmarks[4].y() < landmarks[3].y() - thumbRiseThreshold &&
-            landmarks[3].y() < landmarks[2].y()
+            thumbStraight &&
+            thumbClearOfIndex &&
+            thumbPointingUp
 
         if (isDoubleTapLikeEnabled() && isThumbsUpPose) {
             resetScrollCounters()
@@ -128,13 +134,6 @@ class GestureDetector(
         pip: NormalizedLandmark,
         ratio: Float
     ): Boolean = distance(wrist, tip) > distance(wrist, pip) * ratio
-
-    private fun isThumbExtended(
-        pinkyMcp: NormalizedLandmark,
-        thumbTip: NormalizedLandmark,
-        thumbIp: NormalizedLandmark,
-        ratio: Float
-    ): Boolean = distance(pinkyMcp, thumbTip) > distance(pinkyMcp, thumbIp) * ratio
 
     private fun distance(p1: NormalizedLandmark, p2: NormalizedLandmark): Float {
         val dx = p1.x() - p2.x()

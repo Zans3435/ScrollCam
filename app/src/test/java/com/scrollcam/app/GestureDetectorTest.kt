@@ -9,7 +9,7 @@ import org.junit.Test
 class GestureDetectorTest {
 
     @Test
-    fun thumbsUp_triggersDoubleTapLikeAfterThreeFramesAndRespectsCooldown() {
+    fun thumbsUp_triggersDoubleTapLikeAfterTwoFramesAndRespectsCooldown() {
         var now = 10_000L
         var likeCount = 0
         val scrolls = mutableListOf<ScrollDirection>()
@@ -24,13 +24,11 @@ class GestureDetectorTest {
 
         val thumbsUp = createThumbsUpLandmarks(scale = 1.0f)
 
-        // Frame 1 & 2 belum memicu
-        detector.processLandmarks(thumbsUp)
-        now += 60L
+        // Frame 1 belum memicu
         detector.processLandmarks(thumbsUp)
         assertEquals(0, likeCount)
 
-        // Frame 3 memicu
+        // Frame 2 memicu
         now += 60L
         detector.processLandmarks(thumbsUp)
         assertEquals(1, likeCount)
@@ -42,14 +40,45 @@ class GestureDetectorTest {
         }
         assertEquals(1, likeCount)
 
-        // Setelah cooldown lewat + 3 frame baru, memicu lagi
+        // Setelah cooldown lewat + 2 frame baru, memicu lagi
         now += 1500L
-        repeat(3) {
+        repeat(2) {
             detector.processLandmarks(thumbsUp)
             now += 60L
         }
         assertEquals(2, likeCount)
         assertEquals(0, scrolls.size)
+    }
+
+    @Test
+    fun thumbsUp_sidewaysLeaningOverPalm_triggersDoubleTapLike() {
+        var now = 10_000L
+        var likeCount = 0
+
+        val detector = GestureDetector(
+            onDoubleTapLikeTriggered = { likeCount++ },
+            onScrollTriggered = {},
+            isDoubleTapLikeEnabled = { true },
+            isIndexScrollEnabled = { true },
+            clockMs = { now }
+        )
+
+        // Posisi tangan menyamping di mana jempol agak condong ke arah telapak tangan
+        val sidewaysThumbsUp = createThumbsUpLandmarks(
+            scale = 1.0f,
+            thumbMcpDx = -0.06f,
+            thumbMcpDy = -0.14f,
+            thumbIpDx = -0.03f,
+            thumbIpDy = -0.20f,
+            thumbTipDx = 0.00f,
+            thumbTipDy = -0.25f
+        )
+
+        repeat(2) {
+            detector.processLandmarks(sidewaysThumbsUp)
+            now += 60L
+        }
+        assertEquals(1, likeCount)
     }
 
     @Test
@@ -65,13 +94,52 @@ class GestureDetectorTest {
             clockMs = { now }
         )
 
-        // Skala tangan kecil (0.25x, selisih Y jempol lebih kecil dari 0.012f absolut)
-        val farThumbsUp = createThumbsUpLandmarks(scale = 0.25f, thumbTipDy = -0.246f, thumbTipDx = -0.11f)
-        repeat(3) {
+        val farThumbsUp = createThumbsUpLandmarks(
+            scale = 0.25f,
+            thumbTipDx = -0.11f,
+            thumbTipDy = -0.246f
+        )
+        repeat(2) {
             detector.processLandmarks(farThumbsUp)
             now += 60L
         }
         assertEquals(1, likeCount)
+    }
+
+    @Test
+    fun thumbsDownAndClosedFist_doNotTriggerDoubleTapLike() {
+        var now = 10_000L
+        var likeCount = 0
+
+        val detector = GestureDetector(
+            onDoubleTapLikeTriggered = { likeCount++ },
+            onScrollTriggered = {},
+            isDoubleTapLikeEnabled = { true },
+            isIndexScrollEnabled = { true },
+            clockMs = { now }
+        )
+
+        val closedFist = createClosedHandLandmarks(scale = 1.0f)
+        repeat(3) {
+            detector.processLandmarks(closedFist)
+            now += 60L
+        }
+
+        val thumbsDown = createThumbsUpLandmarks(
+            scale = 1.0f,
+            thumbMcpDx = -0.06f,
+            thumbMcpDy = 0.05f,
+            thumbIpDx = -0.07f,
+            thumbIpDy = 0.12f,
+            thumbTipDx = -0.08f,
+            thumbTipDy = 0.19f
+        )
+        repeat(3) {
+            detector.processLandmarks(thumbsDown)
+            now += 60L
+        }
+
+        assertEquals(0, likeCount)
     }
 
     @Test
@@ -94,7 +162,6 @@ class GestureDetectorTest {
         }
         assertEquals(listOf(ScrollDirection.UP), scrolls)
 
-        // Lewati cooldown 850ms lalu kirim pose 2 jari
         now += 900L
         val twoFingers = createTwoFingerLandmarks()
         repeat(3) {
@@ -107,15 +174,23 @@ class GestureDetectorTest {
     @Test
     fun onHandLost_resetsPartialFrameProgress() {
         var now = 10_000L
+        var likeCount = 0
         val scrolls = mutableListOf<ScrollDirection>()
 
         val detector = GestureDetector(
-            onDoubleTapLikeTriggered = {},
+            onDoubleTapLikeTriggered = { likeCount++ },
             onScrollTriggered = { scrolls.add(it) },
             isDoubleTapLikeEnabled = { true },
             isIndexScrollEnabled = { true },
             clockMs = { now }
         )
+
+        val thumbsUp = createThumbsUpLandmarks()
+        detector.processLandmarks(thumbsUp)
+        detector.onHandLost()
+        now += 60L
+        detector.processLandmarks(thumbsUp)
+        assertEquals(0, likeCount)
 
         val oneFinger = createOneFingerLandmarks()
         detector.processLandmarks(oneFinger)
@@ -123,7 +198,6 @@ class GestureDetectorTest {
         detector.processLandmarks(oneFinger)
         detector.onHandLost()
 
-        // 1 frame saja setelah hand lost belum cukup untuk memicu (butuh 3 frame penuh)
         now += 60L
         detector.processLandmarks(oneFinger)
         assertEquals(0, scrolls.size)
@@ -189,6 +263,10 @@ class GestureDetectorTest {
 
     private fun createThumbsUpLandmarks(
         scale: Float = 1.0f,
+        thumbMcpDx: Float = -0.06f,
+        thumbMcpDy: Float = -0.14f,
+        thumbIpDx: Float = -0.07f,
+        thumbIpDy: Float = -0.21f,
         thumbTipDx: Float = -0.09f,
         thumbTipDy: Float = -0.28f
     ): List<NormalizedLandmark> {
@@ -198,8 +276,8 @@ class GestureDetectorTest {
             NormalizedLandmark.create(ox + dx * scale, oy + dy * scale, 0f)
 
         return createClosedHandLandmarks(scale).apply {
-            this[2] = p(-0.06f, -0.14f)
-            this[3] = p(-0.07f, -0.21f)
+            this[2] = p(thumbMcpDx, thumbMcpDy)
+            this[3] = p(thumbIpDx, thumbIpDy)
             this[4] = p(thumbTipDx, thumbTipDy)
         }
     }
